@@ -1,0 +1,8 @@
+# Runtime dependencies Vercel installs for the serverless function.
+# scikit-learn is NOT needed at runtime: the models are pre-trained and served with numpy (backend/ml/portable.py).
+# For local development, training and tests use backend/requirements.txt instead.
+Flask==3.1.3
+flask-cors==6.0.5
+python-dotenv==1.2.4
+numpy==2.5.5
+psycopg[binary]==3.3.10

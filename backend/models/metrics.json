@@ -1,0 +1,24 @@
+{
+  "sentiment": {
+    "data": "synthetic (5,000 generated reviews, 3% label noise)",
+    "accuracy": 0.936,
+    "f1": 0.937,
+    "algorithm": "TF-IDF (1-2 grams) + logistic regression"
+  },
+  "price": {
+    "data": "synthetic (12,000 room-nights from revenue-management rules + noise)",
+    "r2": 0.978,
+    "mae_percent": 1.91,
+    "algorithm": "Ridge regression on log(price/base) \u2014 each coefficient is a readable pricing factor"
+  },
+  "cancellation": {
+    "data": "synthetic (8,000 bookings, 21% cancelled)",
+    "roc_auc": 0.751,
+    "algorithm": "Logistic regression"
+  },
+  "intent": {
+    "data": "template-generated utterances (1470 across 13 intents)",
+    "accuracy": 1.0,
+    "algorithm": "TF-IDF + logistic regression intent classifier, regex entity extraction"
+  }
+}

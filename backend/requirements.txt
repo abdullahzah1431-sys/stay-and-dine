@@ -1,0 +1,7 @@
+# Local development, training and tests (production installs only the root requirements.txt).
+-r ../requirements.txt
+scikit-learn==1.9.1    # training only: python -m ml.train
+joblib==1.6.0          # training only
+gunicorn>=21           # optional: self-hosting on Linux/macOS
+pytest>=8              # tests
+anthropic==2.18.0      # optional: only if you use Claude instead of Gemini

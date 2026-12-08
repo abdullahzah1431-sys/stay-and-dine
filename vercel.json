@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "index.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{backend/tests/**,backend/models/*.joblib,backend/data/*.sqlite3*,backend/.env,.env,**/__pycache__/**,**/.pytest_cache/**,*.md,backend/*.md}"
+    }
+  }
+}
