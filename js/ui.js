@@ -58,9 +58,6 @@
         <button class="btn btn-primary btn-lg btn-block" type="submit"><i class="bi ${mode === "login" ? "bi-box-arrow-in-right" : "bi-person-plus"}"></i>${mode === "login" ? "Log in" : "Create account"}</button>
       </form>
       <p class="muted" style="text-align:center;font-size:.9rem">${mode === "login" ? `New to Stay&Dine? <a href="#" data-switch="register">Create an account</a>` : `Already have an account? <a href="#" data-switch="login">Log in</a>`}</p>
-      ${mode === "login" ? `<div class="demo-creds"><b style="color:var(--ink)">Demo accounts</b>
-        <button type="button" data-demo="sara@example.com|guest123">Guest · sara@example.com / guest123</button>
-        <button type="button" data-demo="admin@stayanddine.com|admin123">Staff · admin@stayanddine.com / admin123</button></div>` : ""}
     </div>`;
 
   UI.bindAuth = (root, onDone, reason) => {
@@ -70,7 +67,6 @@
       e.preventDefault(); const card = root.querySelector(".auth-card"); const box = card.parentElement;
       box.innerHTML = UI.authForm(a.dataset.switch, reason); UI.bindAuth(box, onDone, reason);
     });
-    root.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => { const [e, p] = b.dataset.demo.split("|"); form.email.value = e; form.password.value = p; form.requestSubmit(); });
     const fg = root.querySelector("[data-forgot]"); if (fg) fg.onclick = () => {
       const em = form.email.value.trim();
       err.style.color = "var(--success)"; err.textContent = em ? `If ${em} has an account, a reset link is on its way.` : "Enter your email above and we'll send you a reset link.";
