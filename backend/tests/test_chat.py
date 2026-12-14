@@ -304,3 +304,33 @@ def test_gemini_falls_back_to_next_model_when_busy(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test"); monkeypatch.setattr(chat, "_gemini_post", post)
     r = chat.handle({"message": "pool?"})
     assert r["source"] == "gemini" and r["reply"] == "Pool opens at 7 AM." and tried == [chat.GEMINI_MODEL, chat.GEMINI_FALLBACKS[0]]
+
+
+SMALL_TALK = {   # message -> words the offline reply must contain (Roman Urdu gets Roman Urdu back)
+    "kya haal hein?": "theek hoon", "mein boht thaka hova hn": "kamra", "how are you": "doing well", "I'm so tired": "room service",
+    "assalam o alaikum": "Wa alaikum", "hi": "Welcome", "shukriya": "Koi baat nahi", "khuda hafiz": "Allah hafiz",
+    "who are you": "concierge",
+}
+
+
+@pytest.mark.parametrize("msg,expect", SMALL_TALK.items())
+def test_offline_small_talk_is_natural(c, msg, expect):
+    r = c.post("/chat", json={"message": msg}).json
+    assert expect.lower() in r["reply"].lower(), r["reply"]
+    assert "I can help with room availability" not in r["reply"]
+
+
+def test_offline_roman_urdu_actions_and_friendly_fallback(c):
+    r = c.post("/chat", json={"message": f"mujhe {D(30)} se {D(32)} tak 2 logon ke liye kamra chahiye"}).json
+    assert r.get("action", {}).get("type") == "suggest_rooms" or r.get("cards"), r
+    assert c.post("/chat", json={"message": "bhook lagi hai"}).json.get("cards")
+    assert "samajh nahi" in c.post("/chat", json={"message": "yeh kya scene hai bhai"}).json["reply"]
+    assert "didn't quite catch" in c.post("/chat", json={"message": "asdf qwerty"}).json["reply"]
+    # hotel actions still win over the greeting word
+    assert c.post("/chat", json={"message": "hi, order 2 lava cakes"}).json["action"]["type"] == "add_to_cart"
+
+
+def test_llm_prompt_allows_small_talk_and_roman_urdu():
+    import chat
+    p = chat.system_prompt(chat.context(None, {}))
+    assert "Roman Urdu" in p and "Small talk is welcome" in p

@@ -5,7 +5,7 @@
   const QUICK = ["Book a room", "Order food", "Check my bill", "Hotel timings"];
   let busy = false;
 
-  const greet = () => ({ who: "bot", text: `Hi${Store.user() ? " " + Store.user().name.split(" ")[0] : ""}, I'm the ${UI.esc(Store.db.settings.ai.assistantName || "Stay&Dine concierge")}. I can book rooms, order food to your room or table, reserve tables and show your bill.`, suggestions: QUICK });
+  const greet = () => ({ who: "bot", text: `Hi${Store.user() ? " " + Store.user().name.split(" ")[0] : ""}, I'm the ${Store.db.settings.ai.assistantName || "Stay&Dine concierge"}. I can book rooms, order food to your room or table, reserve tables and show your bill.`, suggestions: QUICK });
   const history = () => { if (!Store.db.chat.length) { Store.db.chat.push(greet()); Store.save(); } return Store.db.chat; };
 
   const cardHtml = c => {

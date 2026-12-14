@@ -11,11 +11,13 @@
     USE_BACKEND: false,          // flip to true once Flask is running
     lastSource: "local model",
 
-    async call(method, path, body, fallback, timeoutMs = 4000) {
-      if (this.USE_BACKEND) {
+    async call(method, path, body, fallback, timeoutMs = 4000, ownServer = false) {
+      // ownServer: also try the server that delivered this page while the connection check is still running (cold start)
+      const base = this.USE_BACKEND ? this.BASE : ownServer && location.protocol.startsWith("http") ? location.origin : "";
+      if (base) {
         try {
           const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
-          const res = await fetch(this.BASE + path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
+          const res = await fetch(base + path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal });
           clearTimeout(t);
           if (!res.ok) throw new Error("HTTP " + res.status);
           this.lastSource = "Flask API"; return await res.json();
@@ -37,7 +39,7 @@
     // 6 · Food demand forecast — GET /forecast-food
     forecastFood() { return this.call("GET", "/forecast-food", null, () => Models.forecast()); },
     // 1 · Chatbot — POST /chat
-    chat(message, ctx) { return this.call("POST", "/chat", { message, ...ctx }, () => Models.chat(message, ctx), 25000); }
+    chat(message, ctx) { return this.call("POST", "/chat", { message, ...ctx }, () => Models.chat(message, ctx), 30000, true); }
   };
 
   /* ---------------------------------------------------------------------------
@@ -167,9 +169,9 @@
           action: { type: "add_to_cart", items: found.map(d => ({ id: d.id, qty: found.length === 1 ? q : 1 })), roomService: toRoom && !!stay },
           suggestions: ["View cart", "Recommend a dessert", "Check my bill"] };
       }
-      if (has("book a room", "book room", "booking", "reserve a room", "stay", "available room", "rooms available", "suite", "room for")) {
-        const g = +(m.match(/(\d+)\s*(guest|people|person|adult)/)?.[1] || 2);
-        const nm = +(m.match(/(\d+)\s*night/)?.[1] || 2);
+      if (has("book a room", "book room", "booking", "reserve a room", "stay", "available room", "rooms available", "suite", "room for", "kamra", "kamre", "room chahiye", "room chahye", "room book")) {
+        const g = +(m.match(/(\d+)\s*(guest|people|person|adult|log|banday|bande|afraad)/)?.[1] || 2);
+        const nm = +(m.match(/(\d+)\s*(night|raat|din)/)?.[1] || 2);
         const opts = ROOMS.filter(r => r.guests >= g).sort((a, b) => S().roomPrice(a) - S().roomPrice(b)).slice(0, 3);
         return { reply: `Here are the best rooms for ${g} guest${g > 1 ? "s" : ""}, ${nm} night${nm > 1 ? "s" : ""}. Prices are tonight's rates, reviewed by our AI pricing model.`,
           cards: opts.map(r => ({ kind: "room", id: r.id })), action: { type: "suggest_rooms", guests: g, nights: nm }, suggestions: ["Which has a sea view?", "Order food", "Hotel timings"] };
@@ -185,7 +187,7 @@
         const b = S().bill(user.id);
         return { reply: `Here's your combined bill so far:\n• Room charges: $${b.rooms.toFixed(2)}\n• Restaurant: $${b.food.toFixed(2)}\n• Service and taxes: $${(b.service + b.tax).toFixed(2)}\nTotal due: $${b.total.toFixed(2)}`, action: { type: "open_bill" }, suggestions: ["Open my bill", "Order food"] };
       }
-      if (has("recommend", "suggest", "what should i eat", "hungry", "dessert", "what's good", "whats good", "vegetarian", "veg", "spicy")) {
+      if (has("recommend", "suggest", "what should i eat", "hungry", "bhook", "bhuk", "dessert", "what's good", "whats good", "vegetarian", "veg", "spicy")) {
         let list = Models.recommend(user?.id || "anon").dishes.map(x => DISHES.find(d => d.id === x.id));
         if (has("dessert", "sweet")) list = DISHES.filter(d => d.cat === "Desserts").sort((a, b) => b.rating - a.rating);
         if (has("vegetarian", "veg")) list = list.filter(d => d.veg);
@@ -200,10 +202,40 @@
       if (has("late check", "late checkout")) return { reply: "Late check-out until 2:00 PM is usually possible for $40, depending on occupancy. I've noted your request for the front desk." + (stay ? ` (Room ${stay.roomNo})` : ""), suggestions: ["Check my bill", "Hotel timings"] };
       if (has("wifi", "wi-fi", "internet", "password")) return { reply: "Wi-Fi is free throughout the hotel. Network: StayDine-Guest. Your password is your room number plus your last name, e.g. 712ahmed.", suggestions: ["Hotel timings", "Order food"] };
       if (has("parking", "airport", "taxi", "pickup")) return { reply: "Valet parking is $35 per night. Airport transfers from MIA take about 25 minutes and cost $65 each way. I can add a pickup note to your booking.", suggestions: ["Book a room", "Hotel timings"] };
-      if (has("menu", "food", "order", "eat", "restaurant")) return { reply: "Stay&Dine Kitchen is open 7:00 AM – 11:00 PM, with room service 24 hours. Would you like to browse the menu, or tell me what you feel like and I'll add it to your cart?", action: { type: "open_menu" }, suggestions: ["Recommend something", "Order a latte to my room", "Book a table for 2 at 8pm"] };
-      if (has("hello", "hi", "hey", "good morning", "good evening")) return { reply: `Hello${user ? " " + user.name.split(" ")[0] : ""}! I can book rooms, order food to your room or table, reserve a table, and show your bill. What would you like to do?`, suggestions: ["Book a room", "Order food", "Check my bill", "Hotel timings"] };
-      if (has("thank")) return { reply: "You're welcome. Enjoy your stay!", suggestions: ["Order food", "Hotel timings"] };
-      return { reply: "I can help with room bookings, food orders, table reservations, your bill and hotel information. Try “Book a room for 2 nights” or “Order a lava cake to my room”.", suggestions: ["Book a room", "Order food", "Check my bill", "Hotel timings"] };
+      if (has("menu", "food", "order", "eat", "restaurant", "khana", "khaana")) return { reply: "Stay&Dine Kitchen is open 7:00 AM – 11:00 PM, with room service 24 hours. Would you like to browse the menu, or tell me what you feel like and I'll add it to your cart?", action: { type: "open_menu" }, suggestions: ["Recommend something", "Order a latte to my room", "Book a table for 2 at 8pm"] };
+      const talk = Models.smallTalk(m, user ? user.name.split(" ")[0] : "");
+      if (talk) return talk;
+      if (Models.urdu(m)) return { reply: "Maaf kijiye, main poori tarah samajh nahi saka. Main rooms, khana order karne, table booking, aap ke bill aur hotel ki maloomat mein madad kar sakta hoon. Jaise likhein: “2 raat ke liye kamra chahiye” ya “khane mein kya acha hai?”", suggestions: ["Book a room", "Order food", "Check my bill", "Hotel timings"] };
+      return { reply: "Sorry, I didn't quite catch that. I'm the hotel's concierge, so I'm best with rooms, food orders, table bookings, your bill and hotel information. You could try “Book a room for 2 nights” or “What's good for dinner?”", suggestions: ["Book a room", "Order food", "Check my bill", "Hotel timings"] };
+    },
+
+    // Roman Urdu / Hindi? (two or more common words, e.g. "kya haal hai", "mein boht thaka hn")
+    urdu(m) {
+      const W = ["kya", "kia", "hai", "hain", "hein", "hy", "ho", "hoon", "hun", "hn", "mein", "mai", "mujhe", "mujhy", "aap", "ap", "tum", "nahi", "nahin", "kaise", "kese", "kaisay", "acha", "achha", "theek", "thik", "boht", "bohat", "bahut", "yar", "yaar", "chahiye", "chahye", "karo", "kar", "dein", "ka", "ki", "ke", "ko", "se", "haal", "shukriya", "salam", "khana", "kamra", "raat", "hova", "hua", "gaya", "gya", "raha", "rha", "bhai", "jee", "ji"];
+      return String(m).toLowerCase().split(/[^a-z]+/).filter(w => W.includes(w)).length >= 2 || /\b(assalam|salam|aoa|shukriya|kya haal|kia haal|kaise ho|kese ho|khuda hafiz|allah hafiz)\b/.test(m);
+    },
+
+    // greetings, "how are you", feelings, thanks and goodbyes, in English or Roman Urdu; answers point to real hotel services
+    smallTalk(m, first) {
+      const u = Models.urdu(m), w = re => re.test(m), name = first ? " " + first : "";
+      const Q = ["Book a room", "Order food", "Check my bill", "Hotel timings"];
+      if (w(/\b(kya|kia) ?haal|\bhaal ?chaal|\b(kaise|kese|kaisay|kaisy) (ho|hain|hein|hai)|\bhow are (you|u)\b|\bhow r u\b|\bhow('?s| is) it going|\bwhat'?s up\b/))
+        return { reply: u ? `Main bilkul theek hoon${name}, shukriya poochne ka! Aap sunaein, aaj main aap ki kya madad karoon? Kamra book karna ho, khana mangwana ho ya table reserve karna ho, bata dein.` : `I'm doing well${name}, thanks for asking! How can I make your day easier: a room, something to eat, or a table for later?`, suggestions: Q };
+      if (w(/\b(thak|thaka|thaki|thakan|thakawat|tired|exhausted|sleepy|neend)/))
+        return { reply: u ? `Oh, lagta hai aaj ka din lamba tha. Aaram zaroori hai! Main aaj raat ke liye aaram-deh kamra dhoond sakta hoon, ya room service (${HOTEL.roomService}) se kuch garam mangwa sakta hoon. Pool ${HOTEL.pool} khula hai agar thora relax karna ho.` : `Sounds like a long day. Let's get you some rest: I can find you a comfortable room for tonight, or send something warm with room service (${HOTEL.roomService}). The pool is open ${HOTEL.pool} if you'd like to unwind.`, suggestions: ["Book a room", "Recommend something", "Hotel timings"] };
+      if (w(/\b(udaas|udas|sad|bored|bore|stressed|pareshan|tension)\b/))
+        return { reply: u ? `Afsos hua sun kar. Thora sa break le lein: hamara pool ${HOTEL.pool} aur gym ${HOTEL.gym} khula hai, aur kitchen se koi meetha mangwa sakte hain. Kahein to main kuch suggest karoon?` : `Sorry to hear that. A small treat might help: the pool is open ${HOTEL.pool}, the gym ${HOTEL.gym}, and our kitchen does a great dessert. Shall I suggest something?`, suggestions: ["Recommend a dessert", "Hotel timings", "Book a room"] };
+      if (w(/\b(assalam|salam|aoa|hello|hi|hey|hiya|good (morning|afternoon|evening))\b/))
+        return { reply: u ? `Wa alaikum assalam${name}! Stay&Dine mein khush aamdeed. Main kamra book karne, khana order karne, table reserve karne aur aap ka bill dikhane mein madad kar sakta hoon. Bataiye kya karna hai?` : `Hello${name}! Welcome to Stay&Dine. I can book rooms, order food to your room or table, reserve a table, and show your bill. What would you like to do?`, suggestions: Q };
+      if (w(/\b(thank|thanks|thx|shukriya|shukria|meherbani|jazakallah)/))
+        return { reply: u ? "Koi baat nahi! Kuch aur chahiye ho to bata dein. Enjoy your stay!" : "You're welcome! Let me know if there's anything else. Enjoy your stay!", suggestions: ["Order food", "Hotel timings"] };
+      if (w(/\b(bye|goodbye|good night|khuda hafiz|allah hafiz|see you)\b/))
+        return { reply: u ? "Allah hafiz! Jab bhi zaroorat ho, main yahin hoon." : "Goodbye! I'm here whenever you need anything.", suggestions: Q };
+      if (w(/\b(who are you|what are you|are you (a )?(bot|human|robot|ai)|(aap|tum|ap) (kon|kaun) (ho|hain|hein))/))
+        return { reply: u ? "Main Stay&Dine ka AI concierge hoon. Main rooms, khane ke order, table booking aur bill mein madad karta hoon." : "I'm the Stay&Dine AI concierge. I help with rooms, food orders, table bookings and your bill.", suggestions: Q };
+      if (w(/^(ok|okay|k|acha|achha|theek|thik|theek hai|thik hai|cool|great|nice|fine)[.! ]*$/))
+        return { reply: u ? "Theek hai! Aur kuch chahiye to bata dein." : "Great! Anything else I can help with?", suggestions: Q };
+      return null;
     }
   };
 

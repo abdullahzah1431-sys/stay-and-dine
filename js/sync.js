@@ -33,8 +33,11 @@
     return j;
   };
 
+  // The page's own server gets 12 s: on Vercel the first request after a quiet spell wakes the function and the
+  // free Neon database (several seconds). Other addresses keep the short check so a missing local server costs nothing.
   async function probe(base) {
-    try { const r = await withTimeout(base + "/api/health", { credentials: "omit" }); if (!r.ok) return null; const j = await r.json(); return j && j.ok ? base : null; } catch (e) { return null; }
+    const ms = base === location.origin ? 12000 : 1500;
+    try { const r = await withTimeout(base + "/api/health", { credentials: "omit" }, ms); if (!r.ok) return null; const j = await r.json(); return j && j.ok ? base : null; } catch (e) { return null; }
   }
   async function detect() {
     const cands = [];
@@ -108,7 +111,7 @@
   }
 
   async function pull(initial) {
-    const r = await withTimeout(Sync.base + "/api/state", {}, initial ? 5000 : 8000);
+    const r = await withTimeout(Sync.base + "/api/state", {}, initial ? 12000 : 8000);
     if (!r.ok) throw new Error("HTTP " + r.status);
     const { version, state, me } = await r.json();
     Sync.version = version;
@@ -132,9 +135,14 @@
     } catch (e) { Sync.status = "retrying"; }
   }
 
+  let tries = 0, late = false;        // late: the page has already been drawn from localStorage, so redraw once connected
   async function init() {
     Sync.base = await detect();
-    if (!Sync.base) { console.info("[Stay&Dine] no backend found, running on localStorage"); return; }
+    if (!Sync.base) {
+      // served over http(s)? the server may just be waking up: look again a few times before settling on localStorage
+      if (location.protocol.startsWith("http") && ++tries < 4) { late = true; setTimeout(init, 4000); return; }
+      console.info("[Stay&Dine] no backend found, running on localStorage"); return;
+    }
     try {
       const { state, me } = await pull(true);
       Sync.online = true;
@@ -142,6 +150,7 @@
       if (window.Config) Config.apply();
       Sync.status = "synced";
       console.info("[Stay&Dine] connected to backend at", Sync.base);
+      if (late) rerender();
     } catch (e) { Sync.online = false; console.warn("[Stay&Dine] backend found but sync failed, using localStorage:", e.message); return; }
     Store.subscribe(() => { if (!applying) schedule(); });
     setInterval(tick, 3000);
@@ -152,5 +161,6 @@
   // wrap Config.apply so the AI layer always talks to the server we actually connected to
   if (window.Config) { const orig = Config.apply.bind(Config); Config.apply = () => { orig(); if (Sync.online) { API.BASE = Sync.base; API.USE_BACKEND = true; } }; }
 
-  window.SD_READY = init().catch(e => console.warn("[Stay&Dine] sync init error:", e));
+  // the page waits at most 3 s for the server; if it is still waking up, the page shows and switches over when it answers
+  window.SD_READY = Promise.race([init().catch(e => console.warn("[Stay&Dine] sync init error:", e)), new Promise(r => setTimeout(() => { late = true; r(); }, 3000))]);
 })();
